@@ -47,21 +47,21 @@ test("resetLabel handles a null reset", () => {
 });
 
 test("shortPath replaces home and collapses the middle", () => {
-  const home = "/Users/mark";
-  expect(shortPath("/Users/mark/notes", home, 24)).toBe("~/notes");
-  expect(shortPath("/Users/mark/dev/a8c/wpcom-wt/domeng-383", home, 20))
-    .toBe("~/…/domeng-383");
+  const home = "/Users/example";
+  expect(shortPath("/Users/example/notes", home, 24)).toBe("~/notes");
+  expect(shortPath("/Users/example/dev/acme/widgets-wt/widget-383", home, 20))
+    .toBe("~/…/widget-383");
 });
 
 test("shortPath truncates a long final segment", () => {
-  const home = "/Users/mark";
-  expect(shortPath("/Users/mark/dev/a8c/wpcom-wt/domain-abilities", home, 14))
+  const home = "/Users/example";
+  expect(shortPath("/Users/example/dev/acme/widgets-wt/domain-abilities", home, 14))
     .toBe("~/…/domain-ab…");
 });
 
 test("shortPath never exceeds max, even below the collapsed scaffold width", () => {
-  const home = "/Users/mark";
-  const path = "/Users/mark/dev/a8c/wpcom-wt/domain-abilities";
+  const home = "/Users/example";
+  const path = "/Users/example/dev/acme/widgets-wt/domain-abilities";
   for (const max of [0, 1, 2, 3, 4]) {
     expect([...shortPath(path, home, max)].length).toBeLessThanOrEqual(max);
   }

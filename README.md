@@ -54,8 +54,12 @@ on every exec, so the dashboard dies at startup with `killed` and no output.
 on you and when a usage limit crosses 50, 80 or 95 percent. Run it under
 launchd:
 
-    cp install/com.markbiek.claude-dash-watch.plist ~/Library/LaunchAgents/
+    sed "s|/Users/example|$HOME|g" install/com.markbiek.claude-dash-watch.plist \
+      > ~/Library/LaunchAgents/com.markbiek.claude-dash-watch.plist
     launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.markbiek.claude-dash-watch.plist
+
+The plist uses `/Users/example` as a stand-in for your home directory, because
+launchd does not expand `$HOME` or `~`. The `sed` fills it in.
 
 It logs to `~/.cache/claude-dash/watch.log` and `watch.err`. Both stay empty
 when it is healthy.
@@ -73,7 +77,8 @@ It takes effect at once. No restart or `cmux reload-config` is needed.
 
 Then give the Dock a control that runs the dashboard. Back up
 `~/.config/cmux/dock.json` before touching it, then add the object from
-`install/dock-control.json` to its `controls` array by hand:
+`install/dock-control.json` to its `controls` array by hand, with
+`/Users/example` replaced by your home directory:
 
     cp ~/.config/cmux/dock.json ~/.config/cmux/dock.json.bak-$(date +%Y%m%d-%H%M%S)
 
@@ -81,7 +86,7 @@ If there is no `dock.json` yet, wrap the object yourself:
 
     {
       "controls": [
-        { "id": "claude-dash", "title": "Claude", "command": "/Users/mark/bin/claude-dash", "height": 420 }
+        { "id": "claude-dash", "title": "Claude", "command": "/Users/example/bin/claude-dash", "height": 420 }
       ]
     }
 

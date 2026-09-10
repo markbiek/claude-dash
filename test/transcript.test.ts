@@ -11,17 +11,17 @@ const FIXTURE = readFileSync(
 );
 
 test("projectDirName matches the real directory names on disk", () => {
-  expect(projectDirName("/Users/mark/notes")).toBe("-Users-mark-notes");
-  expect(projectDirName("/Users/mark/.claude")).toBe("-Users-mark--claude");
+  expect(projectDirName("/Users/example/notes")).toBe("-Users-example-notes");
+  expect(projectDirName("/Users/example/.claude")).toBe("-Users-example--claude");
   expect(
     projectDirName(
-      "/Users/mark/.cache/review-board/repos/github.a8c.com__Automattic_wpcom__repo",
+      "/Users/example/.cache/repos/github.example.com__Acme_widgets__repo",
     ),
   ).toBe(
-    "-Users-mark--cache-review-board-repos-github-a8c-com--Automattic-wpcom--repo",
+    "-Users-example--cache-repos-github-example-com--Acme-widgets--repo",
   );
-  expect(projectDirName("/Users/mark/dev/a8c/wpcom-wt/bug-fix")).toBe(
-    "-Users-mark-dev-a8c-wpcom-wt-bug-fix",
+  expect(projectDirName("/Users/example/dev/acme/widgets-wt/bug-fix")).toBe(
+    "-Users-example-dev-acme-widgets-wt-bug-fix",
   );
 });
 

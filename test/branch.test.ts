@@ -19,8 +19,8 @@ test("readBranchFromGit follows a worktree gitdir file", () => {
   const dir = tmp();
   const real = tmp();
   writeFileSync(join(dir, ".git"), `gitdir: ${real}\n`);
-  writeFileSync(join(real, "HEAD"), "ref: refs/heads/domeng-383\n");
-  expect(readBranchFromGit(dir)).toBe("domeng-383");
+  writeFileSync(join(real, "HEAD"), "ref: refs/heads/widget-383\n");
+  expect(readBranchFromGit(dir)).toBe("widget-383");
 });
 
 test("readBranchFromGit shortens a detached head", () => {

@@ -18,7 +18,7 @@ function session(over: Partial<RawSession>): RawSession {
   return {
     pid: 1,
     sessionId: "s1",
-    cwd: "/Users/mark/notes",
+    cwd: "/Users/example/notes",
     name: "notes-aa",
     status: "idle",
     updatedAt: 1000,

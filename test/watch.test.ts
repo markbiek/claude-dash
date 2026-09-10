@@ -10,7 +10,7 @@ function row(over: Partial<SessionRow>): SessionRow {
   return {
     pid: 7,
     sessionId: "s1",
-    cwd: "/Users/mark/dev/a8c/wpcom-wt/bug-fix",
+    cwd: "/Users/example/dev/acme/widgets-wt/bug-fix",
     name: "bug-fix-af",
     status: "idle",
     updatedAt: NOW,
