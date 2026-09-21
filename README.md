@@ -39,6 +39,7 @@ Plain click-drag does not select text there; shift-drag still does.
 The Dock control and the launchd job both point at `~/bin/claude-dash`, so a
 rebuild only takes effect once it is copied there:
 
+    mkdir -p ~/bin
     bun run build
     install -m 755 dist/claude-dash ~/bin/claude-dash
 
