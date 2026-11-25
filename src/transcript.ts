@@ -7,6 +7,8 @@ export type SessionDetail = {
   lastUserMessage: string | null;
   lastTool: string | null;
   branch: string | null;
+  // The text of Claude's most recent reply, for the expanded idle row.
+  lastResponse: string | null;
 };
 
 const TOOL_TARGET_KEYS = [
@@ -27,6 +29,7 @@ export function emptyDetail(): SessionDetail {
     lastUserMessage: null,
     lastTool: null,
     branch: null,
+    lastResponse: null,
   };
 }
 
@@ -96,18 +99,41 @@ function lastToolFrom(message: Record<string, unknown> | null): string | null {
   return null;
 }
 
+// A reply longer than this is cut from the front. The expanded row shows only
+// its last lines, and the cache holds one of these for every session.
+const RESPONSE_MAX = 4_000;
+
+// Claude Code writes each content block of a reply as its own line, so the
+// text of one reply can sit on several lines that share a message id.
+function responseText(message: Record<string, unknown> | null): string | null {
+  if (message === null || !Array.isArray(message.content)) return null;
+  const parts: string[] = [];
+  for (const block of message.content) {
+    const b = asRecord(block);
+    if (b?.type === "text" && typeof b.text === "string" && b.text.trim().length > 0) {
+      parts.push(b.text.trim());
+    }
+  }
+  return parts.length > 0 ? parts.join("\n\n") : null;
+}
+
 function complete(d: SessionDetail): boolean {
   return (
     d.model !== null &&
     d.branch !== null &&
     d.lastUserMessage !== null &&
-    d.lastTool !== null
+    d.lastTool !== null &&
+    d.lastResponse !== null
   );
 }
 
 export function parseTranscript(text: string): SessionDetail {
   const detail = emptyDetail();
   const lines = text.split("\n");
+  // The message id of the reply whose text is being collected, walking back.
+  let responseId: string | null = null;
+  let responseParts: string[] = [];
+  let responseDone = false;
 
   for (let i = lines.length - 1; i >= 0; i--) {
     if (complete(detail)) break;
@@ -142,6 +168,20 @@ export function parseTranscript(text: string): SessionDetail {
       if (detail.lastTool === null) {
         detail.lastTool = lastToolFrom(message);
       }
+      if (!responseDone) {
+        const id = typeof message?.id === "string" ? message.id : null;
+        const said = responseText(message);
+        if (responseId !== null && id !== responseId) {
+          // Walked past the start of the reply being collected.
+          responseDone = true;
+        } else if (said !== null) {
+          responseId = id ?? "";
+          responseParts.unshift(said);
+        }
+      }
+    } else if (d.type === "user" && responseId !== null) {
+      // A user turn before the reply ends it as well.
+      responseDone = true;
     }
 
     if (d.type === "user" && detail.lastUserMessage === null) {
@@ -160,6 +200,11 @@ export function parseTranscript(text: string): SessionDetail {
     }
   }
 
+  if (responseParts.length > 0) {
+    const full = responseParts.join("\n\n");
+    detail.lastResponse =
+      full.length <= RESPONSE_MAX ? full : "…" + full.slice(full.length - RESPONSE_MAX + 1);
+  }
   return detail;
 }
 
@@ -247,6 +292,7 @@ export function mergeDetail(older: SessionDetail, newer: SessionDetail): Session
     lastUserMessage: newer.lastUserMessage ?? older.lastUserMessage,
     lastTool: newer.lastTool ?? older.lastTool,
     branch: newer.branch ?? older.branch,
+    lastResponse: newer.lastResponse ?? older.lastResponse,
   };
 }
 

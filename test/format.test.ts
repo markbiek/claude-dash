@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { bar, pad, relAge, resetLabel, shortPath, truncate } from "../src/format";
+import { bar, pad, relAge, resetLabel, shortPath, truncate, wrap } from "../src/format";
 
 test("bar fills proportionally", () => {
   expect(bar(0, 10)).toBe("▁▁▁▁▁▁▁▁▁▁");
@@ -75,4 +75,10 @@ test("truncate adds an ellipsis only when it cuts", () => {
 test("pad right-pads to the requested width", () => {
   expect(pad("ab", 5)).toBe("ab   ");
   expect(pad("abcdef", 3)).toBe("abc");
+});
+
+test("wrap breaks on spaces and cuts words longer than the width", () => {
+  expect(wrap("one two three four", 9)).toEqual(["one two", "three", "four"]);
+  expect(wrap("abcdefghij kl", 4)).toEqual(["abcd", "efgh", "ij", "kl"]);
+  expect(wrap("", 10)).toEqual([]);
 });

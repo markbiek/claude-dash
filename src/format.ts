@@ -68,3 +68,31 @@ export function shortPath(absPath: string, home: string, max: number): string {
   if (room <= 0) return truncate(p, max);
   return `${head}/…/${truncate(last, room)}`;
 }
+
+// Word-wrap one paragraph to `width` columns. A word longer than the width is
+// cut into width-sized pieces so no line runs past the edge.
+export function wrap(text: string, width: number): string[] {
+  if (width <= 0) return [];
+  const lines: string[] = [];
+  let line = "";
+  for (const word of text.split(/\s+/)) {
+    if (word.length === 0) continue;
+    let rest = word;
+    while (rest.length > width) {
+      if (line.length > 0) {
+        lines.push(line);
+        line = "";
+      }
+      lines.push(rest.slice(0, width));
+      rest = rest.slice(width);
+    }
+    if (line.length === 0) line = rest;
+    else if (line.length + 1 + rest.length <= width) line += " " + rest;
+    else {
+      lines.push(line);
+      line = rest;
+    }
+  }
+  if (line.length > 0) lines.push(line);
+  return lines;
+}

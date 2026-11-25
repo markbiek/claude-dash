@@ -40,11 +40,27 @@ export function coalesceInput(
 // same with a trailing m for a release. Button 0 is the left button; bit 5
 // marks motion and bit 6 marks the wheel, so both are excluded by the exact
 // match on 0. Rows and columns are 1-based. Only the first report in a chunk
-// counts, so a fast double-click that arrives as one read is one click.
+// gives the position. countPresses says how many presses the chunk holds.
 export function parseMouseClick(key: string): MouseClick | null {
   const m = /^\x1b\[<0;(\d+);(\d+)M/.exec(key);
   if (m === null) return null;
   return { col: Number(m[1]), row: Number(m[2]) };
+}
+
+// Two presses on one session within this window are a double click. The
+// first click can expand a row and shift the rows below it, so the second
+// press counts for the session the first one hit, wherever it lands.
+const DOUBLE_CLICK_MS = 400;
+
+export type LastClick = { pid: number; at: number } | null;
+
+export function isDoubleClick(last: LastClick, now: number): boolean {
+  return last !== null && now - last.at >= 0 && now - last.at <= DOUBLE_CLICK_MS;
+}
+
+// A fast double click can reach stdin as one read holding both presses.
+export function countPresses(key: string): number {
+  return (key.match(/\x1b\[<0;\d+;\d+M/g) ?? []).length;
 }
 
 export async function runTui(opts: {
@@ -128,12 +144,26 @@ export async function runTui(opts: {
     paint();
   }
 
-  function clickRow(row: number): void {
+  let lastClick: LastClick = null;
+
+  // One click selects a session, which expands an idle one. A double click
+  // jumps to it, the same as Enter.
+  function clickRow(row: number, presses: number): void {
+    const now = Date.now();
+    if (presses >= 2 || isDoubleClick(lastClick, now)) {
+      const pid = presses >= 2 ? (frame.pids[row - 1] ?? null) : lastClick!.pid;
+      lastClick = null;
+      if (pid === null) return;
+      ui.selectedPid = pid;
+      paint();
+      void focusSelected();
+      return;
+    }
     const pid = frame.pids[row - 1] ?? null;
     if (pid === null) return;
+    lastClick = { pid, at: now };
     ui.selectedPid = pid;
     paint();
-    void focusSelected();
   }
 
   function teardown(): void {
@@ -169,7 +199,7 @@ export async function runTui(opts: {
     message = null;
     const click = parseMouseClick(key);
     if (click !== null) {
-      clickRow(click.row);
+      clickRow(click.row, countPresses(key));
     } else if (key === "q" || key === "\x03") {
       teardown();
       process.exit(0);

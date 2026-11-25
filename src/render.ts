@@ -1,5 +1,5 @@
 import type { SessionRow, Snapshot } from "./collect";
-import { bar, pad, relAge, resetLabel, shortPath, truncate } from "./format";
+import { bar, pad, relAge, resetLabel, shortPath, truncate, wrap } from "./format";
 import { basename } from "node:path";
 import { isOk } from "./result";
 import { prLabel } from "./pr";
@@ -225,6 +225,31 @@ function idleLine(
   return fit(`${sel}${mark} ${name} ${text}`, age.padStart(AGE_W), width);
 }
 
+// The selected idle row shows the end of Claude's last reply, so Mark can
+// read what a session said without leaving the Dock.
+const RESPONSE_LINES = 8;
+const RESPONSE_PREFIX = "   │ ";
+
+// Markdown fences and bold markers only take up room in a narrow pane.
+function plainLines(text: string): string[] {
+  return text
+    .split("\n")
+    .filter((line) => !/^\s*```/.test(line))
+    .map((line) => line.replace(/\*\*/g, "").trimEnd())
+    .filter((line) => line.trim().length > 0);
+}
+
+export function responseLines(text: string, width: number): string[] {
+  const room = width - RESPONSE_PREFIX.length;
+  if (room < 8) return [];
+  const wrapped = plainLines(text).flatMap((line) => wrap(line, room));
+  const tail =
+    wrapped.length <= RESPONSE_LINES
+      ? wrapped
+      : ["…", ...wrapped.slice(wrapped.length - (RESPONSE_LINES - 1))];
+  return tail.map((line) => RESPONSE_PREFIX + line);
+}
+
 // One frame of output. `pids` runs parallel to `lines`: the pid of the session
 // drawn on that line, or null for anything that is not a session (usage bars,
 // section headers, blanks). A mouse click resolves through it.
@@ -269,6 +294,9 @@ export function renderFrame(
       push(idleLine(row, selected, snap, width, home), row.pid);
       const needs = needsLine(row, width);
       if (needs !== null) push(needs, row.pid);
+      if (selected && row.lastResponse !== null) {
+        for (const line of responseLines(row.lastResponse, width)) push(line, row.pid);
+      }
     } else {
       for (const line of detailLines(row, selected, snap, width, home)) {
         push(line, row.pid);

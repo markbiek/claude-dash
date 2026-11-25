@@ -21,6 +21,7 @@ function row(over: Partial<SessionRow>): SessionRow {
     effort: "high",
     lastUserMessage: "run the tests",
     lastTool: null,
+    lastResponse: null,
     branch: "trunk",
     target: TARGET,
     summary: null,

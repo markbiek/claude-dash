@@ -215,3 +215,24 @@ test("readDetail parses a half-written line once it is complete", async () => {
     "late arrival",
   );
 });
+
+test("parseTranscript joins the text of the last reply across its lines", () => {
+  const text = [
+    line({ type: "assistant", message: { id: "m1", content: [{ type: "text", text: "An older reply." }] } }),
+    line({ type: "user", message: { content: "next question" } }),
+    line({ type: "assistant", message: { id: "m2", content: [{ type: "text", text: "First part." }] } }),
+    line({ type: "assistant", message: { id: "m2", content: [{ type: "tool_use", name: "Bash", input: { command: "ls" } }] } }),
+    line({ type: "assistant", message: { id: "m2", content: [{ type: "text", text: "Second part." }] } }),
+  ].join("");
+  expect(parseTranscript(text).lastResponse).toBe("First part.\n\nSecond part.");
+});
+
+test("parseTranscript takes only the final reply of a turn with tool calls", () => {
+  const text = [
+    line({ type: "user", message: { content: "do it" } }),
+    line({ type: "assistant", message: { id: "m1", content: [{ type: "text", text: "Running the tests." }] } }),
+    line({ type: "user", message: { content: [{ type: "tool_result", content: "ok" }] } }),
+    line({ type: "assistant", message: { id: "m2", content: [{ type: "text", text: "All green." }] } }),
+  ].join("");
+  expect(parseTranscript(text).lastResponse).toBe("All green.");
+});

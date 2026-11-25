@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { groupOf, orderRows, render, renderFrame, shortModel, taskOf, visibleRows } from "../src/render";
+import { groupOf, orderRows, render, renderFrame, responseLines, shortModel, taskOf, visibleRows } from "../src/render";
 import type { SessionRow, Snapshot } from "../src/collect";
 import { err, ok } from "../src/result";
 
@@ -20,6 +20,7 @@ function row(over: Partial<SessionRow>): SessionRow {
     effort: "high",
     lastUserMessage: "do the thing",
     lastTool: "Bash(npm test)",
+    lastResponse: null,
     branch: "main",
     target: null,
     summary: null,
@@ -352,4 +353,24 @@ test("render shows a parked session's topic and next step", () => {
   const text = render(snap, 62, { selectedPid: null, idleExpanded: true }, "/Users/example").join("\n");
   expect(text).toContain("· parker");
   expect(text).toContain("footer → add tests");
+});
+
+test("render expands only the selected idle row with the end of its last reply", () => {
+  const reply = Array.from({ length: 20 }, (_, i) => `Line ${i + 1}.`).join("\n");
+  const snap = snapshot([
+    row({ pid: 1, status: "idle", name: "picked", lastResponse: reply }),
+    row({ pid: 2, status: "idle", name: "other", lastResponse: "Not shown." }),
+  ]);
+  const lines = render(snap, 62, { selectedPid: 1, idleExpanded: true }, "/Users/example");
+  const text = lines.join("\n");
+  expect(text).toContain("│ Line 20.");
+  expect(text).toContain("│ …");
+  expect(text).not.toContain("Line 1.");
+  expect(text).not.toContain("Not shown.");
+  expect(lines.filter((l) => l.startsWith("   │ "))).toHaveLength(8);
+});
+
+test("responseLines drops code fences and bold markers", () => {
+  const lines = responseLines("**Done.**\n```\nnpm test\n```", 62);
+  expect(lines).toEqual(["   │ Done.", "   │ npm test"]);
 });

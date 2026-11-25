@@ -19,7 +19,9 @@ cmux Dock pane.
     j / k    move the selection
     Tab      expand or collapse the idle list
     Enter    focus the selected session
-    click    select that session and focus it
+    click    select that session; an idle one expands to show the end of
+             Claude's last reply
+    double-click  focus that session
     r        refetch the usage limits
     q        quit
 
