@@ -9,8 +9,6 @@ export type SessionDetail = {
   branch: string | null;
 };
 
-const TAIL_BYTES = 64 * 1024;
-
 const TOOL_TARGET_KEYS = [
   "command",
   "file_path",
@@ -149,6 +147,17 @@ export function parseTranscript(text: string): SessionDetail {
     if (d.type === "user" && detail.lastUserMessage === null) {
       detail.lastUserMessage = userText(message);
     }
+
+    // Claude Code appends a last-prompt record after each prompt, and again
+    // from time to time later on, so it is often nearer the tail than the
+    // user turn itself.
+    if (
+      d.type === "last-prompt" &&
+      detail.lastUserMessage === null &&
+      typeof d.lastPrompt === "string"
+    ) {
+      detail.lastUserMessage = cleanUserText(d.lastPrompt);
+    }
   }
 
   return detail;
@@ -201,8 +210,61 @@ export async function findTranscript(
   return null;
 }
 
-type DetailCacheEntry = { size: number; mtimeMs: number; detail: SessionDetail };
+// Where the parse stopped is the end of the last whole line read, not the file
+// size. A line that is still being written when the dashboard reads it is
+// parsed on the next read, once it is complete.
+type DetailCacheEntry = { parsedTo: number; detail: SessionDetail };
 const detailCache = new Map<string, DetailCacheEntry>();
+
+// A long tool loop writes far more than the first window between two prompts,
+// so the first read grows the window until it finds a prompt and a model.
+// Later reads only parse the bytes appended since, so the cost is paid once
+// per transcript.
+const FIRST_WINDOW = 64 * 1024;
+const MAX_WINDOW = 8 * 1024 * 1024;
+
+const NEWLINE = 0x0a;
+
+async function parseRange(
+  file: ReturnType<typeof Bun.file>,
+  start: number,
+  end: number,
+): Promise<{ detail: SessionDetail; parsedTo: number }> {
+  const bytes = new Uint8Array(await file.slice(start, end).arrayBuffer());
+  const lastNewline = bytes.lastIndexOf(NEWLINE);
+  if (lastNewline === -1) return { detail: emptyDetail(), parsedTo: start };
+  const text = new TextDecoder().decode(bytes.subarray(0, lastNewline));
+  return { detail: parseTranscript(text), parsedTo: start + lastNewline + 1 };
+}
+
+// Fields found in the newer bytes win. A field the newer bytes lack keeps its
+// older value. Model and effort come from the same turn, so they move together.
+export function mergeDetail(older: SessionDetail, newer: SessionDetail): SessionDetail {
+  const modelFromNewer = newer.model !== null;
+  return {
+    model: modelFromNewer ? newer.model : older.model,
+    effort: modelFromNewer ? newer.effort : older.effort,
+    lastUserMessage: newer.lastUserMessage ?? older.lastUserMessage,
+    lastTool: newer.lastTool ?? older.lastTool,
+    branch: newer.branch ?? older.branch,
+  };
+}
+
+async function firstRead(
+  file: ReturnType<typeof Bun.file>,
+  size: number,
+): Promise<DetailCacheEntry> {
+  let window = FIRST_WINDOW;
+  for (;;) {
+    const start = Math.max(0, size - window);
+    const { detail, parsedTo } = await parseRange(file, start, size);
+    const enough = detail.lastUserMessage !== null && detail.model !== null;
+    if (enough || start === 0 || window >= MAX_WINDOW) {
+      return { parsedTo, detail };
+    }
+    window *= 4;
+  }
+}
 
 export async function readDetail(
   projectsDir: string,
@@ -215,16 +277,19 @@ export async function readDetail(
 
   const file = Bun.file(path);
   const size = file.size;
-  const mtimeMs = file.lastModified;
 
   const cached = detailCache.get(path);
-  if (cached && cached.size === size && cached.mtimeMs === mtimeMs) {
-    return cached.detail;
+  if (cached && cached.parsedTo === size) return cached.detail;
+
+  // A transcript that shrank was rewritten, so the old offset means nothing.
+  if (cached === undefined || size < cached.parsedTo) {
+    const entry = await firstRead(file, size);
+    detailCache.set(path, entry);
+    return entry.detail;
   }
 
-  const start = Math.max(0, size - TAIL_BYTES);
-  const text = await file.slice(start, size).text();
-  const detail = parseTranscript(text);
-  detailCache.set(path, { size, mtimeMs, detail });
-  return detail;
+  const { detail, parsedTo } = await parseRange(file, cached.parsedTo, size);
+  const entry = { parsedTo, detail: mergeDetail(cached.detail, detail) };
+  detailCache.set(path, entry);
+  return entry.detail;
 }

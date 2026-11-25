@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { findTranscript, parseTranscript, projectDirName, readDetail } from "../src/transcript";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 
 const FIXTURE = readFileSync(
@@ -143,4 +143,75 @@ test("findTranscript stops caching a miss once the transcript appears", async ()
 
   const detail = await readDetail(projects, "/tmp/n", "sid", at + 20_000);
   expect(detail.lastUserMessage).toBe("the real question");
+});
+
+// findTranscript caches paths by session id for the life of the process, so
+// each test needs an id of its own.
+let nextId = 0;
+
+function transcriptDir(): { projects: string; path: string; sid: string } {
+  const dir = mkdtempSync(join(tmpdir(), "claude-dash-tr-"));
+  const projects = join(dir, "projects");
+  mkdirSync(join(projects, "-tmp-n"), { recursive: true });
+  const sid = `grow-${nextId++}`;
+  return { projects, path: join(projects, "-tmp-n", `${sid}.jsonl`), sid };
+}
+
+const line = (value: unknown) => JSON.stringify(value) + "\n";
+
+function toolNoise(bytes: number): string {
+  const result = line({
+    type: "user",
+    message: { content: [{ type: "tool_result", content: "x".repeat(4000) }] },
+  });
+  return result.repeat(Math.ceil(bytes / result.length));
+}
+
+test("parseTranscript reads a last-prompt record", () => {
+  const text = line({ type: "last-prompt", lastPrompt: "ship it" });
+  expect(parseTranscript(text).lastUserMessage).toBe("ship it");
+});
+
+test("readDetail finds a prompt that a long tool loop pushed far from the end", async () => {
+  const { projects, path, sid } = transcriptDir();
+  writeFileSync(
+    path,
+    line({ type: "user", message: { content: "fix the dashboard" } }) +
+      line({ type: "assistant", message: { model: "claude-opus-5", content: [] } }) +
+      toolNoise(300 * 1024),
+  );
+
+  const detail = await readDetail(projects, "/tmp/n", sid, 1_000_000);
+  expect(detail.lastUserMessage).toBe("fix the dashboard");
+  expect(detail.model).toBe("claude-opus-5");
+});
+
+test("readDetail keeps the prompt after more output is appended", async () => {
+  const { projects, path, sid } = transcriptDir();
+  writeFileSync(path, line({ type: "user", message: { content: "first ask" } }));
+  expect((await readDetail(projects, "/tmp/n", sid, 1_000_000)).lastUserMessage).toBe(
+    "first ask",
+  );
+
+  appendFileSync(path, toolNoise(300 * 1024));
+  expect((await readDetail(projects, "/tmp/n", sid, 1_000_000)).lastUserMessage).toBe(
+    "first ask",
+  );
+
+  appendFileSync(path, line({ type: "user", message: { content: "second ask" } }));
+  expect((await readDetail(projects, "/tmp/n", sid, 1_000_000)).lastUserMessage).toBe(
+    "second ask",
+  );
+});
+
+test("readDetail parses a half-written line once it is complete", async () => {
+  const { projects, path, sid } = transcriptDir();
+  const whole = line({ type: "user", message: { content: "late arrival" } });
+  writeFileSync(path, line({ type: "user", message: { content: "early" } }) + whole.slice(0, 20));
+  expect((await readDetail(projects, "/tmp/n", sid, 1_000_000)).lastUserMessage).toBe("early");
+
+  appendFileSync(path, whole.slice(20));
+  expect((await readDetail(projects, "/tmp/n", sid, 1_000_000)).lastUserMessage).toBe(
+    "late arrival",
+  );
 });
