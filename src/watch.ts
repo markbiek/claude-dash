@@ -1,6 +1,9 @@
 import { collect, type Snapshot } from "./collect";
 import { resetLabel } from "./format";
+import { join } from "node:path";
 import { isOk } from "./result";
+import { ghRunner, refreshPrs } from "./pr";
+import { claudeRunner, summarizeDue } from "./summary";
 
 export type WatchEntry = { status: string; workspace: string | null };
 
@@ -30,6 +33,8 @@ function usageScope(key: string): ActionScope {
 }
 
 export const THRESHOLDS = [50, 80, 95];
+
+const SUMMARIES_PER_PASS = 2;
 
 const STATUS_KEY = "claude-waiting";
 const WAITING_COLOR = "#f5a623";
@@ -230,9 +235,17 @@ export async function runWatch(opts: {
   statePath: string;
   usageTtlMs: number;
   cmuxTtlMs: number;
+  summaryDir: string;
+  prDir: string;
   intervalMs: number;
 }): Promise<void> {
   let state = await readState(opts.statePath);
+  const run = claudeRunner(opts.summaryDir);
+  const failedAt = new Map<string, number>();
+  let summarizing = false;
+  const gh = ghRunner();
+  const prFailedAt = new Map<string, number>();
+  let refreshingPrs = false;
 
   async function tick(): Promise<void> {
     let snap: Snapshot;
@@ -243,6 +256,8 @@ export async function runWatch(opts: {
         cachePath: opts.cachePath,
         usageTtlMs: opts.usageTtlMs,
         cmuxTtlMs: opts.cmuxTtlMs,
+        summaryDir: opts.summaryDir,
+        prDir: opts.prDir,
       });
     } catch {
       return;
@@ -257,6 +272,40 @@ export async function runWatch(opts: {
     }
     state = commit(state, next, failed);
     await Bun.write(opts.statePath, JSON.stringify(state));
+
+    // A model call takes seconds. It runs beside the tick, not inside it, so
+    // the waiting chips and usage alerts keep their two-second cadence.
+    if (!summarizing) {
+      summarizing = true;
+      void summarizeDue({
+        projectsDir: join(opts.claudeDir, "projects"),
+        summaryDir: opts.summaryDir,
+        sessions: snap.sessions,
+        now: Date.now,
+        run,
+        limit: SUMMARIES_PER_PASS,
+        failedAt,
+      })
+        .catch(() => 0)
+        .finally(() => {
+          summarizing = false;
+        });
+    }
+
+    if (!refreshingPrs) {
+      refreshingPrs = true;
+      void refreshPrs({
+        prDir: opts.prDir,
+        sessions: snap.sessions,
+        now: Date.now,
+        run: gh,
+        failedAt: prFailedAt,
+      })
+        .catch(() => 0)
+        .finally(() => {
+          refreshingPrs = false;
+        });
+    }
   }
 
   await tick();

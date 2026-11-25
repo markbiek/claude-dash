@@ -2,6 +2,8 @@ import type { SessionRow, Snapshot } from "./collect";
 import { bar, pad, relAge, resetLabel, shortPath, truncate } from "./format";
 import { basename } from "node:path";
 import { isOk } from "./result";
+import { prLabel } from "./pr";
+import type { SummaryState } from "./summary";
 
 // The selection is a pid, not an index. The list re-sorts whenever a session
 // changes status, and an index would then point at a different session than the
@@ -36,10 +38,14 @@ export function taskOf(row: SessionRow): string {
   return basename(row.cwd) || row.cwd;
 }
 
-const GROUP_ORDER: Group[] = ["waiting", "busy", "other"];
-
+// A session waiting on a prompt comes first, then an idle one whose summary
+// says it needs Mark, then running ones, then the rest.
 function rankOf(row: SessionRow): number {
-  return GROUP_ORDER.indexOf(groupOf(row.status));
+  const group = groupOf(row.status);
+  if (group === "waiting") return 0;
+  if (group === "other" && row.summary?.state === "needs-me") return 1;
+  if (group === "busy") return 2;
+  return 3;
 }
 
 function compareRows(a: SessionRow, b: SessionRow): number {
@@ -103,16 +109,20 @@ function sectionLine(title: string, width: number): string {
   return prefix + "─".repeat(dashes);
 }
 
-// The header names the branch when every session in the task is on the same
-// one. Sessions on different branches each show their own in the detail lines.
+// The header names the pull request, then the branch, when every session in
+// the task is on the same branch. The pull request comes first because a long
+// branch name would otherwise push it past the edge of the pane.
 function taskTitle(task: string, sessions: SessionRow[]): string {
   const rows = sessions.filter((row) => taskOf(row) === task);
   const branches = new Set(rows.map((row) => row.branch));
   const [only] = branches;
   if (branches.size !== 1 || only === null || only === undefined) return task;
+  const pr = rows.find((row) => row.pr !== null)?.pr ?? null;
+  const label = pr === null ? null : prLabel(pr);
   // A worktree's home branch often carries the task's own name. Saying it twice
   // adds nothing.
-  return only === task ? task : `${task} · ${only}`;
+  const branch = only === task ? null : only;
+  return [task, label, branch].filter((part) => part !== null).join(" · ");
 }
 
 function usageLines(snap: Snapshot, width: number): string[] {
@@ -175,6 +185,31 @@ function detailLines(
   return [head, place, said, tool];
 }
 
+const SUMMARY_MARK: Record<SummaryState, string> = {
+  "needs-me": "!",
+  done: "✓",
+  parked: "·",
+};
+
+// What an idle line says. With a summary, it is what the session is about,
+// and for a parked one what comes next. Without one, it falls back to the
+// session's directory.
+export function idleText(row: SessionRow, home: string, room: number): string {
+  const s = row.summary;
+  if (s === null) return shortPath(row.cwd, home, Math.max(8, room));
+  if (s.state === "parked" && s.next !== null) return `${s.topic} → ${s.next}`;
+  return s.topic;
+}
+
+// What Mark has to do gets a line of its own under the session, so the Dock's
+// narrow pane does not cut it off after a few words. Null when nothing is
+// pending on him.
+function needsLine(row: SessionRow, width: number): string | null {
+  const s = row.summary;
+  if (s === null || s.state !== "needs-me" || s.needs === null) return null;
+  return truncate(`     → ${s.needs}`, width);
+}
+
 function idleLine(
   row: SessionRow,
   selected: boolean,
@@ -183,10 +218,11 @@ function idleLine(
   home: string,
 ): string {
   const sel = selected ? "▸" : " ";
+  const mark = row.summary === null ? " " : SUMMARY_MARK[row.summary.state];
   const age = relAge(snap.generatedAt - row.statusUpdatedAt);
   const name = pad(truncate(row.name, 18), 18);
-  const place = shortPath(row.cwd, home, Math.max(8, width - 30));
-  return fit(`${sel}  ${name} ${place}`, age.padStart(AGE_W), width);
+  const text = idleText(row, home, width - 30);
+  return fit(`${sel}${mark} ${name} ${text}`, age.padStart(AGE_W), width);
 }
 
 // One frame of output. `pids` runs parallel to `lines`: the pid of the session
@@ -231,6 +267,8 @@ export function renderFrame(
     const selected = row.pid === ui.selectedPid;
     if (group === "other") {
       push(idleLine(row, selected, snap, width, home), row.pid);
+      const needs = needsLine(row, width);
+      if (needs !== null) push(needs, row.pid);
     } else {
       for (const line of detailLines(row, selected, snap, width, home)) {
         push(line, row.pid);

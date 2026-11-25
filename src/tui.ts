@@ -53,6 +53,8 @@ export async function runTui(opts: {
   home: string;
   usageTtlMs: number;
   cmuxTtlMs: number;
+  summaryDir: string;
+  prDir: string;
   intervalMs: number;
 }): Promise<void> {
   const ui: UiState = { selectedPid: null, idleExpanded: true };
@@ -84,6 +86,8 @@ export async function runTui(opts: {
         cachePath: opts.cachePath,
         usageTtlMs: opts.usageTtlMs,
         cmuxTtlMs: opts.cmuxTtlMs,
+        summaryDir: opts.summaryDir,
+        prDir: opts.prDir,
       });
       // The selected session can end between polls. Fall back to the top row
       // rather than leaving the marker on a pid that is no longer listed.

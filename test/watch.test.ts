@@ -23,6 +23,8 @@ function row(over: Partial<SessionRow>): SessionRow {
     lastTool: null,
     branch: "trunk",
     target: TARGET,
+    summary: null,
+    pr: null,
     ...over,
   };
 }

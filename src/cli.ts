@@ -13,11 +13,13 @@ const CLAUDE_DIR = join(HOME, ".claude");
 const CACHE_DIR = join(HOME, ".cache", "claude-dash");
 const USAGE_CACHE = join(CACHE_DIR, "usage.json");
 const WATCH_STATE = join(CACHE_DIR, "watch-state.json");
+const SUMMARY_DIR = join(CACHE_DIR, "summaries");
+const PR_DIR = join(CACHE_DIR, "prs");
 const USAGE_TTL_MS = 60_000;
 const CMUX_TTL_MS = 10_000;
 
 function ensureCacheDir(): void {
-  mkdirSync(CACHE_DIR, { recursive: true });
+  mkdirSync(SUMMARY_DIR, { recursive: true });
 }
 
 async function main(): Promise<number> {
@@ -37,6 +39,8 @@ async function main(): Promise<number> {
       cachePath: USAGE_CACHE,
       usageTtlMs: USAGE_TTL_MS,
       cmuxTtlMs: CMUX_TTL_MS,
+      summaryDir: SUMMARY_DIR,
+      prDir: PR_DIR,
     });
     const row = snap.sessions.find((s) => s.pid === pid);
     if (row === undefined) {
@@ -64,6 +68,8 @@ async function main(): Promise<number> {
       statePath: WATCH_STATE,
       usageTtlMs: USAGE_TTL_MS,
       cmuxTtlMs: CMUX_TTL_MS,
+      summaryDir: SUMMARY_DIR,
+      prDir: PR_DIR,
       intervalMs: 2_000,
     });
     return 0;
@@ -76,6 +82,8 @@ async function main(): Promise<number> {
       cachePath: USAGE_CACHE,
       usageTtlMs: USAGE_TTL_MS,
       cmuxTtlMs: CMUX_TTL_MS,
+      summaryDir: SUMMARY_DIR,
+      prDir: PR_DIR,
     });
     process.stdout.write(JSON.stringify(snap, null, 2) + "\n");
     return 0;
@@ -88,6 +96,8 @@ async function main(): Promise<number> {
       cachePath: USAGE_CACHE,
       usageTtlMs: USAGE_TTL_MS,
       cmuxTtlMs: CMUX_TTL_MS,
+      summaryDir: SUMMARY_DIR,
+      prDir: PR_DIR,
     });
     const width = process.stdout.columns ?? 62;
     const lines = render(snap, width, { selectedPid: null, idleExpanded: true }, HOME);
@@ -108,6 +118,8 @@ async function main(): Promise<number> {
     home: HOME,
     usageTtlMs: USAGE_TTL_MS,
     cmuxTtlMs: CMUX_TTL_MS,
+    summaryDir: SUMMARY_DIR,
+      prDir: PR_DIR,
     intervalMs: 1_000,
   });
   return 0;

@@ -22,6 +22,8 @@ function row(over: Partial<SessionRow>): SessionRow {
     lastTool: "Bash(npm test)",
     branch: "main",
     target: null,
+    summary: null,
+    pr: null,
     ...over,
   };
 }
@@ -301,3 +303,53 @@ test("renderFrame maps every session line to its pid and nothing else", () => {
   }
 });
 
+test("render puts an idle session that needs Mark above running ones", () => {
+  const snap = snapshot([
+    row({ pid: 1, status: "busy", name: "runner", tmux: "alpha:@1.%1" }),
+    row({
+      pid: 2,
+      status: "idle",
+      name: "asker",
+      tmux: "bravo:@2.%2",
+      statusUpdatedAt: NOW - 3_600_000,
+      summary: {
+        state: "needs-me",
+        topic: "bundle experiment",
+        next: null,
+        needs: "Pick option A or B",
+        transcriptSize: 1,
+        at: NOW,
+      },
+    }),
+  ]);
+  const lines = render(snap, 62, { selectedPid: null, idleExpanded: true }, "/Users/example");
+  const asker = lines.findIndex((l) => l.includes("asker"));
+  const runner = lines.findIndex((l) => l.includes("runner"));
+  expect(asker).toBeLessThan(runner);
+  expect(lines[asker]).toContain("! asker");
+  expect(lines[asker]).toContain("bundle experiment");
+  expect(lines[asker + 1]).toContain("→ Pick option A or B");
+  const { pids } = renderFrame(snap, 62, { selectedPid: null, idleExpanded: true }, "/Users/example");
+  expect(pids[asker + 1]).toBe(2);
+});
+
+test("render shows a parked session's topic and next step", () => {
+  const snap = snapshot([
+    row({
+      pid: 3,
+      status: "idle",
+      name: "parker",
+      summary: {
+        state: "parked",
+        topic: "footer",
+        next: "add tests",
+        needs: null,
+        transcriptSize: 1,
+        at: NOW,
+      },
+    }),
+  ]);
+  const text = render(snap, 62, { selectedPid: null, idleExpanded: true }, "/Users/example").join("\n");
+  expect(text).toContain("· parker");
+  expect(text).toContain("footer → add tests");
+});

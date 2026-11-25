@@ -54,7 +54,7 @@ function cleanUserText(text: string): string | null {
   return trimmed.replace(/\s+/g, " ");
 }
 
-function userText(message: Record<string, unknown> | null): string | null {
+export function userText(message: Record<string, unknown> | null): string | null {
   if (message === null) return null;
   const content = message.content;
   if (typeof content === "string") return cleanUserText(content);

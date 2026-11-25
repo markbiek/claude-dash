@@ -64,6 +64,18 @@ launchd does not expand `$HOME` or `~`. The `sed` fills it in.
 It logs to `~/.cache/claude-dash/watch.log` and `watch.err`. Both stay empty
 when it is healthy.
 
+The daemon also fills two caches that the dashboard reads:
+
+- `~/.cache/claude-dash/summaries/` holds one summary for each idle session:
+  needs you, done, or parked, with the topic, the next step and what you must
+  do. A headless `claude -p --model haiku` writes it when a session goes idle
+  with new conversation. That call needs `claude` on the job's `PATH`.
+- `~/.cache/claude-dash/prs/` holds the pull request for each worktree branch:
+  number, checks and review state. `gh pr list` refreshes it every three
+  minutes. If a git host is reachable only through a proxy, add
+  `CLAUDE_DASH_GH_PROXY` to the plist's `EnvironmentVariables`. The daemon
+  sets it as `HTTPS_PROXY` for every `gh` call.
+
 ### The cmux Dock
 
 Dock is a beta feature in cmux and is off by default. Until it is on, every
