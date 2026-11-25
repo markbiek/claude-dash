@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { groupOf, orderRows, render, renderFrame, shortModel, visibleRows } from "../src/render";
+import { groupOf, orderRows, render, renderFrame, shortModel, taskOf, visibleRows } from "../src/render";
 import type { SessionRow, Snapshot } from "../src/collect";
 import { err, ok } from "../src/result";
 
@@ -46,6 +46,38 @@ test("groupOf maps every status to one of three groups", () => {
   expect(groupOf("busy")).toBe("busy");
   expect(groupOf("idle")).toBe("other");
   expect(groupOf("compacting")).toBe("other");
+});
+
+test("orderRows keeps a task's sessions together under its most urgent one", () => {
+  const rows = orderRows([
+    row({ pid: 1, status: "idle", tmux: "alpha:@1.%1", statusUpdatedAt: NOW - 1_000 }),
+    row({ pid: 2, status: "busy", tmux: "bravo:@2.%2", statusUpdatedAt: NOW - 9_000 }),
+    row({ pid: 3, status: "waiting", tmux: "alpha:@1.%3", statusUpdatedAt: NOW - 5_000 }),
+    row({ pid: 4, status: "idle", tmux: "bravo:@2.%4", statusUpdatedAt: NOW - 2_000 }),
+  ]);
+  expect(rows.map((r) => r.pid)).toEqual([3, 1, 2, 4]);
+});
+
+test("taskOf uses the tmux session name, then the directory name", () => {
+  expect(taskOf(row({ tmux: "marketplace:@15.%62" }))).toBe("marketplace");
+  expect(taskOf(row({ tmux: null, cwd: "/Users/example/dev/acme/widgets-wt/bug-fix" }))).toBe(
+    "bug-fix",
+  );
+});
+
+test("render draws one header per task with its shared branch", () => {
+  const snap = snapshot([
+    row({ pid: 1, status: "busy", tmux: "alpha:@1.%1", branch: "fix/a" }),
+    row({ pid: 2, status: "idle", tmux: "alpha:@1.%2", branch: "fix/a" }),
+    row({ pid: 3, status: "idle", tmux: "bravo:@2.%3", branch: "x" }),
+    row({ pid: 4, status: "idle", tmux: "bravo:@2.%4", branch: "y" }),
+  ]);
+  const headers = render(snap, 62, { selectedPid: null, idleExpanded: true }, "/Users/example")
+    .filter((l) => l.startsWith(" ──"));
+  expect(headers).toHaveLength(2);
+  expect(headers[0]).toContain("alpha · fix/a");
+  expect(headers[1]).toContain(" bravo ");
+  expect(headers[1]).not.toContain("·");
 });
 
 test("orderRows puts waiting first, then busy, then the rest", () => {
@@ -119,8 +151,8 @@ test("render gives a waiting session four detail lines", () => {
     }),
   ]);
   const text = render(snap, 62, { selectedPid: null, idleExpanded: false }, "/Users/example").join("\n");
-  expect(text).toContain("waiting");
-  expect(text).toContain("antelopemoo-7b");
+  expect(text).toContain("─ antelopemoo · main ─");
+  expect(text).toContain("● antelopemoo-7b");
   expect(text).toContain("opus-5");
   expect(text).toContain("main");
   expect(text).toContain("add a retry to the fetch loop");
@@ -268,3 +300,4 @@ test("renderFrame maps every session line to its pid and nothing else", () => {
     }
   }
 });
+

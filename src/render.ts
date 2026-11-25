@@ -1,5 +1,6 @@
 import type { SessionRow, Snapshot } from "./collect";
 import { bar, pad, relAge, resetLabel, shortPath, truncate } from "./format";
+import { basename } from "node:path";
 import { isOk } from "./result";
 
 // The selection is a pid, not an index. The list re-sorts whenever a session
@@ -14,14 +15,8 @@ const STALE_USAGE_MS = 120_000;
 // covers the longest short name in use (fable-5-1, haiku-4-5).
 const MODEL_W = 9;
 const AGE_W = 4;
-const GROUP_ORDER: Group[] = ["waiting", "busy", "other"];
 const MARKER: Record<Group, string> = { waiting: "●", busy: "◆", other: " " };
 const TOOL_ICON: Record<Group, string> = { waiting: "⏸", busy: "⚙", other: "·" };
-const GROUP_TITLE: Record<Group, string> = {
-  waiting: "waiting",
-  busy: "running",
-  other: "idle",
-};
 
 export function groupOf(status: string): Group {
   if (status === "waiting") return "waiting";
@@ -29,34 +24,66 @@ export function groupOf(status: string): Group {
   return "other";
 }
 
-export function orderRows(sessions: SessionRow[]): SessionRow[] {
-  return [...sessions].sort((a, b) => {
-    const ga = GROUP_ORDER.indexOf(groupOf(a.status));
-    const gb = GROUP_ORDER.indexOf(groupOf(b.status));
-    if (ga !== gb) return ga - gb;
-    return b.statusUpdatedAt - a.statusUpdatedAt;
-  });
+// A task is the unit Mark thinks in: one cmux workspace holding one tmux
+// session, usually over one worktree, with two or three Claude sessions in it.
+// The tmux session name is that task's name. A session outside tmux falls back
+// to the last part of its working directory.
+export function taskOf(row: SessionRow): string {
+  if (row.tmux !== null) {
+    const name = row.tmux.split(":")[0];
+    if (name !== undefined && name.length > 0) return name;
+  }
+  return basename(row.cwd) || row.cwd;
 }
 
+const GROUP_ORDER: Group[] = ["waiting", "busy", "other"];
+
+function rankOf(row: SessionRow): number {
+  return GROUP_ORDER.indexOf(groupOf(row.status));
+}
+
+function compareRows(a: SessionRow, b: SessionRow): number {
+  const byRank = rankOf(a) - rankOf(b);
+  if (byRank !== 0) return byRank;
+  return b.statusUpdatedAt - a.statusUpdatedAt;
+}
+
+// Tasks sort by their most urgent session, then by their most recent change.
+// Sessions inside a task sort the same way. The result is the order the rows
+// are drawn in, and the order j and k move through.
+export function orderRows(sessions: SessionRow[]): SessionRow[] {
+  const tasks = new Map<string, SessionRow[]>();
+  for (const row of sessions) {
+    const key = taskOf(row);
+    const rows = tasks.get(key) ?? [];
+    rows.push(row);
+    tasks.set(key, rows);
+  }
+
+  const groups = [...tasks.values()].map((rows) => rows.sort(compareRows));
+  groups.sort((a, b) => compareRows(a[0]!, b[0]!));
+  return groups.flat();
+}
+
+// Collapsed, the list keeps every waiting and running session and the five
+// most recently changed idle ones. The kept rows stay in task order.
 export function visibleRows(
   sessions: SessionRow[],
   ui: UiState,
 ): SessionRow[] {
   const ordered = orderRows(sessions);
   if (ui.idleExpanded) return ordered;
-  const kept: SessionRow[] = [];
-  let idleShown = 0;
-  for (const row of ordered) {
-    if (groupOf(row.status) !== "other") {
-      kept.push(row);
-      continue;
-    }
-    if (idleShown < IDLE_PREVIEW) {
-      kept.push(row);
-      idleShown += 1;
-    }
-  }
-  return kept;
+
+  const recentIdle = new Set(
+    ordered
+      .filter((row) => groupOf(row.status) === "other")
+      .sort((a, b) => b.statusUpdatedAt - a.statusUpdatedAt)
+      .slice(0, IDLE_PREVIEW)
+      .map((row) => row.pid),
+  );
+  return ordered.filter(
+    (row) => groupOf(row.status) !== "other" || recentIdle.has(row.pid),
+  );
 }
 
 export function shortModel(model: string | null): string {
@@ -71,9 +98,21 @@ function fit(left: string, right: string, width: number): string {
 }
 
 function sectionLine(title: string, width: number): string {
-  const prefix = ` ── ${title} `;
+  const prefix = truncate(` ── ${title} `, width);
   const dashes = Math.max(0, width - prefix.length);
   return prefix + "─".repeat(dashes);
+}
+
+// The header names the branch when every session in the task is on the same
+// one. Sessions on different branches each show their own in the detail lines.
+function taskTitle(task: string, sessions: SessionRow[]): string {
+  const rows = sessions.filter((row) => taskOf(row) === task);
+  const branches = new Set(rows.map((row) => row.branch));
+  const [only] = branches;
+  if (branches.size !== 1 || only === null || only === undefined) return task;
+  // A worktree's home branch often carries the task's own name. Saying it twice
+  // adds nothing.
+  return only === task ? task : `${task} · ${only}`;
 }
 
 function usageLines(snap: Snapshot, width: number): string[] {
@@ -179,15 +218,16 @@ export function renderFrame(
     push(truncate(" no live sessions", width));
   }
 
-  let lastGroup: Group | null = null;
+  let lastTask: string | null = null;
   visible.forEach((row) => {
-    const group = groupOf(row.status);
-    if (group !== lastGroup) {
+    const task = taskOf(row);
+    if (task !== lastTask) {
       // A detail block already ends in a blank line. Do not add a second.
-      if (lastGroup !== null && lines[lines.length - 1] !== "") push("");
-      push(sectionLine(GROUP_TITLE[group], width));
-      lastGroup = group;
+      if (lastTask !== null && lines[lines.length - 1] !== "") push("");
+      push(sectionLine(taskTitle(task, snap.sessions), width));
+      lastTask = task;
     }
+    const group = groupOf(row.status);
     const selected = row.pid === ui.selectedPid;
     if (group === "other") {
       push(idleLine(row, selected, snap, width, home), row.pid);
