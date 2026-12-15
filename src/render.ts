@@ -253,7 +253,25 @@ export function responseLines(text: string, width: number): string[] {
 // One frame of output. `pids` runs parallel to `lines`: the pid of the session
 // drawn on that line, or null for anything that is not a session (usage bars,
 // section headers, blanks). A mouse click resolves through it.
-export type Frame = { lines: string[]; pids: (number | null)[] };
+// `bold` runs parallel to `lines` too: the column span of a session name to
+// draw in bold, or null. The lines stay plain text so every width calculation
+// counts what is on screen. The TUI adds the escape codes when it paints.
+export type Span = { start: number; end: number };
+export type Frame = { lines: string[]; pids: (number | null)[]; bold: (Span | null)[] };
+
+// Every session head line opens with the selection marker, the state marker
+// and a space, so the name starts in the fourth column.
+const NAME_START = 3;
+
+function nameSpan(line: string, name: string): Span | null {
+  const end = Math.min(line.length, NAME_START + name.length);
+  // A name cut short ends in an ellipsis, and the text after it is not the name.
+  let shown = line.slice(NAME_START, end);
+  const cut = shown.indexOf("…");
+  if (cut !== -1) shown = shown.slice(0, cut);
+  if (shown.length === 0 || !name.startsWith(shown)) return null;
+  return { start: NAME_START, end: NAME_START + shown.length };
+}
 
 export function renderFrame(
   snap: Snapshot,
@@ -263,9 +281,11 @@ export function renderFrame(
 ): Frame {
   const lines: string[] = [];
   const pids: (number | null)[] = [];
-  function push(line: string, pid: number | null = null): void {
+  const bold: (Span | null)[] = [];
+  function push(line: string, pid: number | null = null, name: string | null = null): void {
     lines.push(line);
     pids.push(pid);
+    bold.push(name === null ? null : nameSpan(line, name));
   }
 
   for (const line of usageLines(snap, width)) push(line);
@@ -291,16 +311,16 @@ export function renderFrame(
     const group = groupOf(row.status);
     const selected = row.pid === ui.selectedPid;
     if (group === "other") {
-      push(idleLine(row, selected, snap, width, home), row.pid);
+      push(idleLine(row, selected, snap, width, home), row.pid, row.name);
       const needs = needsLine(row, width);
       if (needs !== null) push(needs, row.pid);
       if (selected && row.lastResponse !== null) {
         for (const line of responseLines(row.lastResponse, width)) push(line, row.pid);
       }
     } else {
-      for (const line of detailLines(row, selected, snap, width, home)) {
-        push(line, row.pid);
-      }
+      detailLines(row, selected, snap, width, home).forEach((line, i) => {
+        push(line, row.pid, i === 0 ? row.name : null);
+      });
       push("");
     }
   });
@@ -313,7 +333,7 @@ export function renderFrame(
     push(truncate(` ${snap.malformed} unreadable session ${noun}`, width));
   }
 
-  return { lines, pids };
+  return { lines, pids, bold };
 }
 
 export function render(

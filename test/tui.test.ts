@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { coalesceInput, countPresses, isDoubleClick, parseMouseClick } from "../src/tui";
+import { applyBold, coalesceInput, countPresses, isDoubleClick, parseMouseClick } from "../src/tui";
 
 test("parseMouseClick reads an SGR left-button press", () => {
   expect(parseMouseClick("\x1b[<0;12;7M")).toEqual({ col: 12, row: 7 });
@@ -45,4 +45,9 @@ test("countPresses counts every press in one read and ignores releases", () => {
   expect(countPresses("\x1b[<0;3;9M\x1b[<0;3;9m\x1b[<0;3;9M")).toBe(2);
   expect(countPresses("\x1b[<0;3;9M")).toBe(1);
   expect(countPresses("j")).toBe(0);
+});
+
+test("applyBold wraps only the span", () => {
+  expect(applyBold(" ! name rest", { start: 3, end: 7 })).toBe(" ! \x1b[1mname\x1b[22m rest");
+  expect(applyBold("plain", null)).toBe("plain");
 });

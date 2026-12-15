@@ -374,3 +374,16 @@ test("responseLines drops code fences and bold markers", () => {
   const lines = responseLines("**Done.**\n```\nnpm test\n```", 62);
   expect(lines).toEqual(["   │ Done.", "   │ npm test"]);
 });
+
+test("renderFrame marks each session name, and only the name, for bold", () => {
+  const snap = snapshot([
+    row({ pid: 1, status: "busy", name: "runner-aa" }),
+    row({ pid: 2, status: "idle", name: "a-very-long-idle-session-name" }),
+  ]);
+  const { lines, bold } = renderFrame(snap, 62, { selectedPid: null, idleExpanded: true }, "/Users/example");
+  const marked = lines
+    .map((line, i) => (bold[i] ? line.slice(bold[i]!.start, bold[i]!.end) : null))
+    .filter((name) => name !== null);
+  expect(marked).toEqual(["runner-aa", "a-very-long-idle-"]);
+  expect(bold.length).toBe(lines.length);
+});

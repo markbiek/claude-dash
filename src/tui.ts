@@ -1,6 +1,6 @@
 import { collect, type Snapshot } from "./collect";
 import { planFocus, runFocus } from "./focus";
-import { renderFrame, visibleRows, type Frame, type UiState } from "./render";
+import { renderFrame, visibleRows, type Frame, type Span, type UiState } from "./render";
 import { isOk } from "./result";
 
 const ALT_SCREEN_ON = "\x1b[?1049h";
@@ -10,6 +10,22 @@ const CURSOR_SHOW = "\x1b[?25h";
 const CURSOR_HOME = "\x1b[H";
 const CLEAR_LINE = "\x1b[K";
 const CLEAR_BELOW = "\x1b[J";
+const BOLD_ON = "\x1b[1m";
+const BOLD_OFF = "\x1b[22m";
+// The cmux pane draws its scrollbar over the last column, which hid the last
+// character of every age. The frame leaves that column empty.
+const SCROLLBAR_COLS = 1;
+
+export function applyBold(line: string, span: Span | null): string {
+  if (span === null) return line;
+  return (
+    line.slice(0, span.start) +
+    BOLD_ON +
+    line.slice(span.start, span.end) +
+    BOLD_OFF +
+    line.slice(span.end)
+  );
+}
 // 1000 reports button presses; 1006 makes the report SGR-encoded, which does
 // not overflow past column 223 the way the legacy encoding does.
 const MOUSE_ON = "\x1b[?1000h\x1b[?1006h";
@@ -80,15 +96,15 @@ export async function runTui(opts: {
   // The last painted frame. A click is resolved against what is on screen,
   // not against a fresh render, so the row under the pointer is the row the
   // user saw.
-  let frame: Frame = { lines: [], pids: [] };
+  let frame: Frame = { lines: [], pids: [], bold: [] };
 
   function paint(): void {
-    const width = process.stdout.columns ?? 62;
+    const width = (process.stdout.columns ?? 63) - SCROLLBAR_COLS;
     frame =
       snap === null
-        ? { lines: [" loading…"], pids: [null] }
+        ? { lines: [" loading…"], pids: [null], bold: [null] }
         : renderFrame(snap, width, ui, opts.home);
-    const lines = [...frame.lines];
+    const lines = frame.lines.map((line, i) => applyBold(line, frame.bold[i] ?? null));
     if (message !== null) lines.push("", ` ${message}`);
     const body = lines.map((l) => l + CLEAR_LINE).join("\r\n");
     process.stdout.write(CURSOR_HOME + body + "\r\n" + CLEAR_BELOW);
