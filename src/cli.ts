@@ -16,7 +16,7 @@ const WATCH_STATE = join(CACHE_DIR, "watch-state.json");
 const SUMMARY_DIR = join(CACHE_DIR, "summaries");
 const PR_DIR = join(CACHE_DIR, "prs");
 const USAGE_TTL_MS = 60_000;
-const CMUX_TTL_MS = 10_000;
+const REX_TTL_MS = 10_000;
 
 function ensureCacheDir(): void {
   mkdirSync(SUMMARY_DIR, { recursive: true });
@@ -38,7 +38,7 @@ async function main(): Promise<number> {
       claudeDir: CLAUDE_DIR,
       cachePath: USAGE_CACHE,
       usageTtlMs: USAGE_TTL_MS,
-      cmuxTtlMs: CMUX_TTL_MS,
+      rexTtlMs: REX_TTL_MS,
       summaryDir: SUMMARY_DIR,
       prDir: PR_DIR,
     });
@@ -67,7 +67,7 @@ async function main(): Promise<number> {
       cachePath: USAGE_CACHE,
       statePath: WATCH_STATE,
       usageTtlMs: USAGE_TTL_MS,
-      cmuxTtlMs: CMUX_TTL_MS,
+      rexTtlMs: REX_TTL_MS,
       summaryDir: SUMMARY_DIR,
       prDir: PR_DIR,
       intervalMs: 2_000,
@@ -81,7 +81,7 @@ async function main(): Promise<number> {
       claudeDir: CLAUDE_DIR,
       cachePath: USAGE_CACHE,
       usageTtlMs: USAGE_TTL_MS,
-      cmuxTtlMs: CMUX_TTL_MS,
+      rexTtlMs: REX_TTL_MS,
       summaryDir: SUMMARY_DIR,
       prDir: PR_DIR,
     });
@@ -95,7 +95,7 @@ async function main(): Promise<number> {
       claudeDir: CLAUDE_DIR,
       cachePath: USAGE_CACHE,
       usageTtlMs: USAGE_TTL_MS,
-      cmuxTtlMs: CMUX_TTL_MS,
+      rexTtlMs: REX_TTL_MS,
       summaryDir: SUMMARY_DIR,
       prDir: PR_DIR,
     });
@@ -117,7 +117,7 @@ async function main(): Promise<number> {
     cachePath: USAGE_CACHE,
     home: HOME,
     usageTtlMs: USAGE_TTL_MS,
-    cmuxTtlMs: CMUX_TTL_MS,
+    rexTtlMs: REX_TTL_MS,
     summaryDir: SUMMARY_DIR,
       prDir: PR_DIR,
     intervalMs: 1_000,

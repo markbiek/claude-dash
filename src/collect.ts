@@ -1,11 +1,6 @@
 import { join } from "node:path";
 import { readBranchFromGit } from "./branch";
-import {
-  lookupTarget,
-  readCmuxMap,
-  type CmuxMap,
-  type CmuxTarget,
-} from "./cmuxmap";
+import { readRexMap, type RexMap, type RexTarget } from "./rexmap";
 import { isOk, ok, type Result } from "./result";
 import {
   readSessionsDir,
@@ -23,7 +18,7 @@ import { getUsage, type UsageCache, type UsageRow } from "./usage";
 
 export type SessionRow = RawSession &
   SessionDetail & {
-    target: CmuxTarget | null;
+    target: RexTarget | null;
     summary: SessionSummary | null;
     pr: PrInfo | null;
   };
@@ -46,14 +41,14 @@ export function assemble(args: {
   summaries?: Map<string, SessionSummary>;
   prs?: Map<number, PrInfo>;
   usage: Result<UsageCache>;
-  map: CmuxMap;
+  map: RexMap;
 }): Snapshot {
   const sessions = args.scan.sessions.map((s): SessionRow => {
     const detail = args.details.get(s.pid) ?? emptyDetail();
     return {
       ...s,
       ...detail,
-      target: lookupTarget(args.map, s.tmux),
+      target: args.map.get(s.pid) ?? null,
       summary: args.summaries?.get(s.sessionId) ?? null,
       pr: args.prs?.get(s.pid) ?? null,
     };
@@ -69,14 +64,14 @@ export function assemble(args: {
   };
 }
 
-let cmuxCache: { at: number; map: CmuxMap } | null = null;
+let rexCache: { at: number; map: RexMap } | null = null;
 
-async function cachedCmuxMap(now: number, ttlMs: number): Promise<CmuxMap> {
-  if (cmuxCache !== null && now - cmuxCache.at >= 0 && now - cmuxCache.at < ttlMs) {
-    return cmuxCache.map;
+async function cachedRexMap(now: number, ttlMs: number): Promise<RexMap> {
+  if (rexCache !== null && now - rexCache.at >= 0 && now - rexCache.at < ttlMs) {
+    return rexCache.map;
   }
-  const map = await readCmuxMap();
-  cmuxCache = { at: now, map };
+  const map = await readRexMap();
+  rexCache = { at: now, map };
   return map;
 }
 
@@ -85,7 +80,10 @@ export async function collect(opts: {
   claudeDir: string;
   cachePath: string;
   usageTtlMs: number;
-  cmuxTtlMs: number;
+  rexTtlMs: number;
+  // Off for the watch daemon, which never focuses a session. Each Rex lookup
+  // is one process call per pane.
+  locate?: boolean;
   summaryDir: string;
   prDir: string;
 }): Promise<Snapshot> {
@@ -98,7 +96,7 @@ export async function collect(opts: {
       now: opts.now,
       ttlMs: opts.usageTtlMs,
     }),
-    cachedCmuxMap(opts.now, opts.cmuxTtlMs),
+    opts.locate === false ? Promise.resolve<RexMap>(new Map()) : cachedRexMap(opts.now, opts.rexTtlMs),
   ]);
 
   // The summarizer is itself a short-lived Claude Code session. It runs in the

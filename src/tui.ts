@@ -68,7 +68,7 @@ export async function runTui(opts: {
   cachePath: string;
   home: string;
   usageTtlMs: number;
-  cmuxTtlMs: number;
+  rexTtlMs: number;
   summaryDir: string;
   prDir: string;
   intervalMs: number;
@@ -101,7 +101,7 @@ export async function runTui(opts: {
         claudeDir: opts.claudeDir,
         cachePath: opts.cachePath,
         usageTtlMs: opts.usageTtlMs,
-        cmuxTtlMs: opts.cmuxTtlMs,
+        rexTtlMs: opts.rexTtlMs,
         summaryDir: opts.summaryDir,
         prDir: opts.prDir,
       });

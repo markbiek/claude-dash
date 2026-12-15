@@ -1,18 +1,13 @@
 import { expect, test } from "bun:test";
 import { assemble } from "../src/collect";
 import { emptyDetail } from "../src/transcript";
-import { parseCmuxTop } from "../src/cmuxmap";
+import type { RexMap } from "../src/rexmap";
 import { ok } from "../src/result";
 import type { RawSession } from "../src/sessions";
 
-const MAP = parseCmuxTop(
-  [
-    "12.4\t1\t1\twindow\twindow:1\ttotal\t",
-    "0.1\t1\t1\tworkspace\tworkspace:17\twindow:1\tbug-fix",
-    "0.1\t1\t1\tpane\tpane:20\tworkspace:17\t",
-    "0.1\t1\t1\tsurface\tsurface:24\tpane:20\ttmux attach -t '=bug-fix'",
-  ].join("\n"),
-);
+const MAP: RexMap = new Map([
+  [7, { sessionId: "session:1", sessionLabel: "widgets/bug-fix", windowId: "window:2", blockId: "block:3" }],
+]);
 
 function session(over: Partial<RawSession>): RawSession {
   return {
@@ -29,11 +24,11 @@ function session(over: Partial<RawSession>): RawSession {
   };
 }
 
-test("assemble attaches a cmux target when the tmux session matches", () => {
+test("assemble attaches the Rex target found for the session's pid", () => {
   const snap = assemble({
     now: 5000,
     scan: {
-      sessions: [session({ pid: 7, tmux: "bug-fix:@2.%51" })],
+      sessions: [session({ pid: 7 })],
       malformed: 0,
       dead: 0,
     },
@@ -41,14 +36,14 @@ test("assemble attaches a cmux target when the tmux session matches", () => {
     usage: ok({ fetchedAt: 4000, rows: [] }),
     map: MAP,
   });
-  expect(snap.sessions[0]?.target?.workspace).toBe("workspace:17");
+  expect(snap.sessions[0]?.target?.blockId).toBe("block:3");
 });
 
-test("assemble leaves the target null when no workspace matches", () => {
+test("assemble leaves the target null when no Rex pane holds the pid", () => {
   const snap = assemble({
     now: 5000,
     scan: {
-      sessions: [session({ pid: 7, tmux: "elsewhere:@2.%51" })],
+      sessions: [session({ pid: 8 })],
       malformed: 0,
       dead: 0,
     },

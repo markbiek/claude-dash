@@ -1,7 +1,7 @@
 # claude-dash
 
 A dashboard for Claude Code usage limits and live sessions, built to run in a
-cmux Dock pane.
+[Rex](https://www.superlogical.com/rex) terminal.
 
 <img width="1485" height="640" alt="image" src="https://github.com/user-attachments/assets/2daf4583-0810-4772-8515-becbc759c70b" />
 
@@ -11,8 +11,8 @@ cmux Dock pane.
     claude-dash              # the TUI
     claude-dash --once       # print one frame and exit
     claude-dash --json       # print one snapshot and exit
-    claude-dash --focus PID  # move cmux and tmux focus to a session
-    claude-dash --watch      # the notification daemon
+    claude-dash --focus PID  # show a session's Rex tab and focus its pane
+    claude-dash --watch      # the usage-alert daemon
 
 ## Keys
 
@@ -52,9 +52,17 @@ on every exec, so the dashboard dies at startup with `killed` and no output.
 
 ### The watch daemon
 
-`claude-dash --watch` posts a cmux notification when a session starts waiting
-on you and when a usage limit crosses 50, 80 or 95 percent. Run it under
-launchd:
+`claude-dash --watch` sends an alert when a usage limit crosses 50, 80 or 95
+percent. It also refreshes the idle-session summaries and pull request cache.
+It sends no alert when a session waits on you: Claude Code reports its status
+to Rex, and Rex raises that alert itself.
+
+The alert goes to the command in `CLAUDE_DASH_NOTIFY`. It runs under bash with
+the alert text as `$1`, for example `. ~/my-notify.sh && send_message "$1"`.
+With the variable unset, the daemon sends nothing. Set it in the plist's
+`EnvironmentVariables`.
+
+Run it under launchd:
 
     sed "s|/Users/example|$HOME|g" install/com.markbiek.claude-dash-watch.plist \
       > ~/Library/LaunchAgents/com.markbiek.claude-dash-watch.plist
